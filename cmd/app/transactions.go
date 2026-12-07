@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,5 +76,51 @@ func importTransactions(st *store.Store) http.HandlerFunc {
 			rejected = []csvimport.Rejection{}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"imported": len(rows), "rejected": rejected})
+	}
+}
+
+// listTransactions answers GET /transactions. Filters: from and to (dates,
+// both included), category (exact) and q (text in the description, case
+// ignored). Newest first; on the same date the lower id comes first.
+func listTransactions(st *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		from, to := query.Get("from"), query.Get("to")
+		for name, value := range map[string]string{"from": from, "to": to} {
+			if value == "" {
+				continue
+			}
+			if _, err := time.Parse(time.DateOnly, value); err != nil {
+				writeError(w, http.StatusBadRequest, "validation", name+" must be a real date written YYYY-MM-DD")
+				return
+			}
+		}
+		if from != "" && to != "" && from > to {
+			writeError(w, http.StatusBadRequest, "validation", "from must not be after to")
+			return
+		}
+		category := query.Get("category")
+		q := strings.ToLower(query.Get("q"))
+
+		out := []store.Transaction{}
+		for _, tx := range st.All() {
+			if (from != "" && tx.Date < from) || (to != "" && tx.Date > to) {
+				continue
+			}
+			if category != "" && tx.Category != category {
+				continue
+			}
+			if q != "" && !strings.Contains(strings.ToLower(tx.Description), q) {
+				continue
+			}
+			out = append(out, tx)
+		}
+		slices.SortFunc(out, func(a, b store.Transaction) int {
+			if a.Date != b.Date {
+				return strings.Compare(b.Date, a.Date)
+			}
+			return a.ID - b.ID
+		})
+		writeJSON(w, http.StatusOK, out)
 	}
 }

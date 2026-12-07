@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,6 +101,62 @@ func TestImportRejectsBadBody(t *testing.T) {
 		rec := post(t, newMux(store.New()), "/transactions/import", body)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("body %s: status %d; want 400", body, rec.Code)
+		}
+	}
+}
+
+func ids(t *testing.T, rec *httptest.ResponseRecorder) []int {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; want 200: %s", rec.Code, rec.Body)
+	}
+	var txs []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &txs); err != nil {
+		t.Fatal(err)
+	}
+	out := []int{}
+	for _, tx := range txs {
+		out = append(out, tx.ID)
+	}
+	return out
+}
+
+func TestListTransactions(t *testing.T) {
+	h := newMux(store.New())
+	post(t, h, "/transactions/import", `{"csv":"date,amount,description,category\n`+
+		`2026-10-01,-3.00,Coffee Shop,food\n`+
+		`2026-10-15,2500.00,Salary,income\n`+
+		`2026-10-01,-40.00,Train ticket,transport\n`+
+		`2026-11-02,-5.00,coffee to go,food"}`)
+
+	cases := map[string][]int{
+		"/transactions":                                           {4, 2, 1, 3},
+		"/transactions?from=2026-10-02":                           {4, 2},
+		"/transactions?to=2026-10-15":                             {2, 1, 3},
+		"/transactions?from=2026-10-01&to=2026-10-01":             {1, 3},
+		"/transactions?category=food":                             {4, 1},
+		"/transactions?q=COFFEE":                                  {4, 1},
+		"/transactions?q=coffee&from=2026-11-01":                  {4},
+		"/transactions?category=nothing":                          {},
+		"/transactions?q=ticket&category=transport&to=2026-12-31": {3},
+	}
+	for path, want := range cases {
+		if got := ids(t, get(t, h, path)); !slices.Equal(got, want) {
+			t.Errorf("%s: ids %v; want %v", path, got, want)
+		}
+	}
+}
+
+func TestListTransactionsRejectsBadDates(t *testing.T) {
+	for _, path := range []string{
+		"/transactions?from=2026-13-01",
+		"/transactions?to=yesterday",
+		"/transactions?from=2026-10-10&to=2026-10-01",
+	} {
+		if rec := get(t, newMux(store.New()), path); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d; want 400", path, rec.Code)
 		}
 	}
 }
