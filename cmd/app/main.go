@@ -114,6 +114,7 @@ func newMux(st *store.Store) *http.ServeMux {
 
 	mux.HandleFunc("POST /transactions", createTransaction(st))
 	mux.HandleFunc("POST /transactions/import", importTransactions(st))
+	mux.HandleFunc("GET /reports/monthly", monthlyReport(st))
 
 	return mux
 }
