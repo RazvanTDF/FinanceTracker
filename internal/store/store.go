@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"atad-project/internal/money"
+	"atad-project/internal/rules"
 )
 
 type Transaction struct {
@@ -15,9 +16,13 @@ type Transaction struct {
 	Category    string       `json:"category"`
 }
 
+// Transactions are stored with the category the user gave, which may be
+// empty. An empty category is filled in from the current rules each time the
+// transaction is read, so changing the rules changes the old transactions too.
 type Store struct {
 	mu     sync.Mutex
 	txs    []Transaction
+	rules  []rules.Rule
 	nextID int
 }
 
@@ -32,7 +37,7 @@ func (s *Store) Add(t Transaction) Transaction {
 	t.ID = s.nextID
 	s.nextID++
 	s.txs = append(s.txs, t)
-	return t
+	return s.categorised(t)
 }
 
 // All returns a copy of every transaction, in the order they were added.
@@ -40,14 +45,31 @@ func (s *Store) All() []Transaction {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Transaction, len(s.txs))
-	copy(out, s.txs)
+	for i, t := range s.txs {
+		out[i] = s.categorised(t)
+	}
 	return out
 }
 
-// Reset discards every transaction and starts the ids from 1 again.
+func (s *Store) categorised(t Transaction) Transaction {
+	if t.Category == "" {
+		t.Category = rules.Categorise(s.rules, t.Description)
+	}
+	return t
+}
+
+// SetRules replaces all the rules, keeping the order they come in.
+func (s *Store) SetRules(r []rules.Rule) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rules = append([]rules.Rule(nil), r...)
+}
+
+// Reset discards every transaction and rule and starts the ids from 1 again.
 func (s *Store) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.txs = nil
+	s.rules = nil
 	s.nextID = 1
 }

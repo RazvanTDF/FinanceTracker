@@ -3,6 +3,8 @@ package store
 import (
 	"sync"
 	"testing"
+
+	"atad-project/internal/rules"
 )
 
 func TestIDsStartAtOneAndIncrease(t *testing.T) {
@@ -56,5 +58,19 @@ func TestConcurrentAddsGetUniqueIDs(t *testing.T) {
 	}
 	if len(seen) != 100 {
 		t.Errorf("%d transactions; want 100", len(seen))
+	}
+}
+
+func TestEmptyCategoryFollowsTheRules(t *testing.T) {
+	s := New()
+	s.Add(Transaction{Description: "LIDL"})
+	s.Add(Transaction{Description: "LIDL", Category: "gift"})
+	if got := s.All()[0].Category; got != rules.Uncategorised {
+		t.Errorf("before rules: %q; want %q", got, rules.Uncategorised)
+	}
+	s.SetRules([]rules.Rule{{Match: "lidl", Category: "groceries"}})
+	all := s.All()
+	if all[0].Category != "groceries" || all[1].Category != "gift" {
+		t.Errorf("after rules: %q and %q; want groceries and gift", all[0].Category, all[1].Category)
 	}
 }

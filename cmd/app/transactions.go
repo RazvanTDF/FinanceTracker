@@ -50,16 +50,7 @@ func (in transactionInput) validate() (store.Transaction, error) {
 	if desc == "" {
 		return store.Transaction{}, errors.New("description is required")
 	}
-	return store.Transaction{Date: in.Date, Amount: *in.Amount, Description: desc, Category: categorise(in.Category)}, nil
-}
-
-// categorise keeps the category the user gave, or falls back to "uncategorised".
-func categorise(category string) string {
-	category = strings.TrimSpace(category)
-	if category == "" {
-		return "uncategorised"
-	}
-	return category
+	return store.Transaction{Date: in.Date, Amount: *in.Amount, Description: desc, Category: strings.TrimSpace(in.Category)}, nil
 }
 
 func importTransactions(st *store.Store) http.HandlerFunc {
@@ -77,7 +68,7 @@ func importTransactions(st *store.Store) http.HandlerFunc {
 				Date:        row.Date,
 				Amount:      row.Amount,
 				Description: row.Description,
-				Category:    categorise(row.Category),
+				Category:    row.Category,
 			})
 		}
 		if rejected == nil {
