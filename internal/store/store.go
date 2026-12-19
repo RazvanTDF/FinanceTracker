@@ -20,10 +20,11 @@ type Transaction struct {
 // empty. An empty category is filled in from the current rules each time the
 // transaction is read, so changing the rules changes the old transactions too.
 type Store struct {
-	mu     sync.Mutex
-	txs    []Transaction
-	rules  []rules.Rule
-	nextID int
+	mu      sync.Mutex
+	txs     []Transaction
+	rules   []rules.Rule
+	budgets map[string]money.Amount
+	nextID  int
 }
 
 func New() *Store {
@@ -65,11 +66,34 @@ func (s *Store) SetRules(r []rules.Rule) {
 	s.rules = append([]rules.Rule(nil), r...)
 }
 
-// Reset discards every transaction and rule and starts the ids from 1 again.
+// SetBudget sets the monthly limit of one category, replacing an older one.
+func (s *Store) SetBudget(category string, limit money.Amount) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.budgets == nil {
+		s.budgets = map[string]money.Amount{}
+	}
+	s.budgets[category] = limit
+}
+
+// Budgets returns a copy of every monthly limit, by category.
+func (s *Store) Budgets() map[string]money.Amount {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]money.Amount, len(s.budgets))
+	for c, limit := range s.budgets {
+		out[c] = limit
+	}
+	return out
+}
+
+// Reset discards every transaction, rule and budget and starts the ids from 1
+// again.
 func (s *Store) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.txs = nil
 	s.rules = nil
+	s.budgets = nil
 	s.nextID = 1
 }

@@ -2,6 +2,7 @@
 package report
 
 import (
+	"slices"
 	"strings"
 
 	"atad-project/internal/money"
@@ -18,8 +19,9 @@ type Monthly struct {
 
 // ForMonth builds the report for month, written YYYY-MM. Money coming in and
 // money going out are added separately; by_category holds the net sum of each
-// category.
-func ForMonth(txs []store.Transaction, month string) Monthly {
+// category. A category is over budget when it spent more than its limit, so
+// spending exactly the limit is still fine. over_budget is sorted by name.
+func ForMonth(txs []store.Transaction, budgets map[string]money.Amount, month string) Monthly {
 	r := Monthly{Month: month, ByCategory: map[string]money.Amount{}, OverBudget: []string{}}
 	for _, tx := range txs {
 		if !strings.HasPrefix(tx.Date, month+"-") {
@@ -32,5 +34,11 @@ func ForMonth(txs []store.Transaction, month string) Monthly {
 		}
 		r.ByCategory[tx.Category] += tx.Amount
 	}
+	for c, limit := range budgets {
+		if spent := -r.ByCategory[c]; spent > limit {
+			r.OverBudget = append(r.OverBudget, c)
+		}
+	}
+	slices.Sort(r.OverBudget)
 	return r
 }

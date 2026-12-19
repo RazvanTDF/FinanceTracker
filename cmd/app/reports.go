@@ -15,6 +15,6 @@ func monthlyReport(st *store.Store) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, "validation", "month must be written YYYY-MM, e.g. 2026-10")
 			return
 		}
-		writeJSON(w, http.StatusOK, report.ForMonth(st.All(), month))
+		writeJSON(w, http.StatusOK, report.ForMonth(st.All(), st.Budgets(), month))
 	}
 }
