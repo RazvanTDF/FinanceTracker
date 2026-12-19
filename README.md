@@ -25,19 +25,20 @@ imported. A transaction without a category gets one from the first rule in
 It does not handle multiple users, multiple currencies, or bank connections.
 Data lives in memory and is lost when the service stops.
 
-**Current state (November 2026):** the four common routes work; the finance
-routes are being built one at a time.
+**Current state (December 2026):** every route in the project description
+works. Importing the same file twice still adds the rows twice; see
+`docs/architecture.md`.
 
-| Route | Method | State |
+| Route | Method | What it does |
 | --- | --- | --- |
-| `/health`, `/version`, `/` | GET | done |
-| `/reset` | POST | done |
-| `/transactions` | POST | planned |
-| `/transactions/import` | POST | planned |
-| `/transactions` | GET | planned |
-| `/rules` | PUT | planned |
-| `/budgets` | PUT | planned |
-| `/reports/monthly` | GET | planned |
+| `/health`, `/version`, `/` | GET | the common routes |
+| `/reset` | POST | empties transactions, rules and budgets |
+| `/transactions` | POST | adds one transaction |
+| `/transactions/import` | POST | imports a CSV file, reporting bad rows by line |
+| `/transactions` | GET | lists transactions, filtered by `from`, `to`, `category`, `q` |
+| `/rules` | PUT | replaces the categorisation rules |
+| `/budgets` | PUT | sets the monthly limit of a category |
+| `/reports/monthly` | GET | totals and spending by category for one month |
 
 ## How to run it
 
@@ -73,9 +74,8 @@ Content-Type: application/json
 `http://localhost:8080/` in a browser shows the project and student details,
 and `/version` reports the commit the image was built from.
 
-The check this project is built around, once import and reports exist: import
-two expenses of `-0.10` and `-0.20` plus one broken row, then ask for the
-month.
+The check this project is built around: import two expenses of `-0.10` and
+`-0.20` plus one broken row, then ask for the month.
 
 ```
 curl -i -H "Content-Type: application/json" \
@@ -86,3 +86,15 @@ curl -i "http://localhost:8080/reports/monthly?month=2026-10"
 
 The import reports two rows imported and line 4 rejected; the report's
 `total_out` is exactly `"-0.30"`.
+
+Rules and budgets work the same way:
+
+```
+curl -X PUT -d '{"rules":[{"match":"coffee","category":"food"},{"match":"tea","category":"food"}]}' \
+  http://localhost:8080/rules
+curl -X PUT -d '{"category":"food","monthly_limit":"0.25"}' http://localhost:8080/budgets
+curl "http://localhost:8080/reports/monthly?month=2026-10"
+```
+
+The report now shows `"by_category":{"food":"-0.30"}` and
+`"over_budget":["food"]`.
