@@ -9,17 +9,22 @@ The code is split into a few parts:
 
 - cmd/app/main.go starts the server, registers the routes and stops the
   server cleanly when the container is stopped.
-- cmd/app/transactions.go handles the finance routes.
+- cmd/app has one file for each group of routes: transactions, rules,
+  budgets and reports. These files only read the request, check it and write
+  the answer.
 - internal/money reads and writes amounts of money.
-- internal/store keeps the transactions in memory.
+- internal/csvimport reads a CSV file and returns the good rows and the bad
+  ones, each with its line number.
+- internal/rules picks a category for a description.
+- internal/report adds up one month of transactions.
+- internal/store keeps transactions, rules and budgets in memory.
 - internal/version gives the build details shown by /version.
 
-When a request comes to POST /transactions, the server sends it to the
-transaction handler. The handler reads the JSON body and checks it: the
-amount must be a string like "-12.50", the date must be a real date in the
-form YYYY-MM-DD, and the description cannot be empty. If something is wrong,
-it answers 400 with an error message. If everything is fine, the store gives
-the transaction the next id, saves it, and the handler sends it back with 201.
+When a request comes in, for example POST /transactions/import, the handler
+reads the JSON body, gives the text to csvimport, and sends the good rows to
+the store. The store saves the new ones and gives them the next ids. The
+handler then answers with how many rows were imported and which were
+rejected.
 
 The routes are registered in one function, newMux, so the tests can send
 requests to the same handlers without starting a real server.
@@ -27,14 +32,13 @@ requests to the same handlers without starting a real server.
 ## The data
 
 For each transaction I keep an id, a date, an amount, a description and a
-category. The transactions are kept in a list in memory, in the order they
-were added. A mutex makes sure two requests at the same time cannot break the
-list or get the same id. Ids start at 1.
+category. The store also keeps the list of rules, in the order the user sent
+them, and one monthly limit per category. A mutex makes sure two requests at
+the same time cannot break the data or get the same id. Ids start at 1.
 
 Nothing is saved to disk, so all data is lost when the service stops.
-POST /reset empties the list and starts the ids from 1 again. When rules and
-budgets are added, they will be kept in the same place and /reset will clear
-them as well.
+POST /reset empties transactions, rules and budgets and starts the ids from 1
+again.
 
 ## Three decisions
 
@@ -57,14 +61,27 @@ Dates written this way sort in the right order even as text, which is enough
 for the date filters and the monthly report. The other option was Go's
 time.Time, but that brings time zones into a problem that does not have any.
 
+## Other choices
+
+Importing the same file twice does not add the rows twice. A row counts as
+already imported when a transaction with the same date, amount and
+description is already saved. Bank exports have no id per row, so there is
+nothing better to compare. Two identical coffees on the same day are both
+kept: the second copy in a file is skipped only if the store already has two.
+Skipped rows are listed in rejected with the id they match. Adding a
+transaction by hand with POST /transactions is never checked, because typing
+it twice is on purpose.
+
+The category from the rules is worked out when transactions are read, not
+when they are saved. So changing the rules also changes old transactions. A
+category given by the user is never replaced.
+
+A category is over budget only when it spent more than its limit. Spending
+exactly the limit is not over.
+
 ## What is not built yet
 
-- Importing a CSV file, with decimal commas, quoted fields, a missing header
-  line, and bad rows reported by their line number.
-- What happens when the same file is imported twice. I have not decided yet
-  if duplicates should be detected.
-- Rules for automatic categories. For now a transaction without a category
-  is "uncategorised".
-- Listing transactions with the from, to, category and q filters.
-- Budgets and the list of categories that went over budget.
-- The monthly report, including the -0.30 check from start to end.
+- Saving data to disk, so it survives a restart.
+- More than one currency or more than one user.
+- If a bank changes the description of a row between two exports, the same
+  transaction is not recognised as already imported.

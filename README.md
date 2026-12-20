@@ -26,8 +26,8 @@ It does not handle multiple users, multiple currencies, or bank connections.
 Data lives in memory and is lost when the service stops.
 
 **Current state (December 2026):** every route in the project description
-works. Importing the same file twice still adds the rows twice; see
-`docs/architecture.md`.
+works. Importing the same file twice does not add the rows again: rows that
+are already saved are listed in `rejected`. See `docs/architecture.md`.
 
 | Route | Method | What it does |
 | --- | --- | --- |
