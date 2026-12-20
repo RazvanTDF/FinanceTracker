@@ -59,6 +59,53 @@ func (s *Store) categorised(t Transaction) Transaction {
 	return t
 }
 
+// AddNew adds a batch of imported transactions but skips the ones the store
+// already holds. Two transactions are the same when date, amount and
+// description match. The n-th copy of a transaction in the batch is skipped
+// only if the store already had at least n copies, so two identical coffees on
+// the same day are both kept the first time and both skipped the second time.
+// For each input it returns the id it got, or the id of the transaction it
+// repeats, and whether it was new.
+func (s *Store) AddNew(batch []Transaction) []Added {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	known := map[key][]int{}
+	for _, t := range s.txs {
+		k := keyOf(t)
+		known[k] = append(known[k], t.ID)
+	}
+	seen := map[key]int{}
+	out := make([]Added, len(batch))
+	for i, t := range batch {
+		k := keyOf(t)
+		n := seen[k]
+		seen[k]++
+		if n < len(known[k]) {
+			out[i] = Added{ID: known[k][n]}
+			continue
+		}
+		t.ID = s.nextID
+		s.nextID++
+		s.txs = append(s.txs, t)
+		out[i] = Added{ID: t.ID, New: true}
+	}
+	return out
+}
+
+type Added struct {
+	ID  int
+	New bool
+}
+
+type key struct {
+	date, description string
+	amount            money.Amount
+}
+
+func keyOf(t Transaction) key {
+	return key{date: t.Date, description: t.Description, amount: t.Amount}
+}
+
 // SetRules replaces all the rules, keeping the order they come in.
 func (s *Store) SetRules(r []rules.Rule) {
 	s.mu.Lock()

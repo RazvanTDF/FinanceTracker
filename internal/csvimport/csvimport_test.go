@@ -30,7 +30,7 @@ func TestHeaderInAnotherOrder(t *testing.T) {
 	if len(rejected) != 0 || len(rows) != 1 {
 		t.Fatalf("rows = %+v, rejected = %+v", rows, rejected)
 	}
-	want := Row{Date: "2026-10-03", Amount: -50000, Description: "rent", Category: "home"}
+	want := Row{Line: 2, Date: "2026-10-03", Amount: -50000, Description: "rent", Category: "home"}
 	if rows[0] != want {
 		t.Errorf("row = %+v; want %+v", rows[0], want)
 	}

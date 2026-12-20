@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -64,18 +65,31 @@ func importTransactions(st *store.Store) http.HandlerFunc {
 			return
 		}
 		rows, rejected := csvimport.Parse(*in.CSV)
-		for _, row := range rows {
-			st.Add(store.Transaction{
+		batch := make([]store.Transaction, len(rows))
+		for i, row := range rows {
+			batch[i] = store.Transaction{
 				Date:        row.Date,
 				Amount:      row.Amount,
 				Description: row.Description,
 				Category:    row.Category,
+			}
+		}
+		imported := 0
+		for i, added := range st.AddNew(batch) {
+			if added.New {
+				imported++
+				continue
+			}
+			rejected = append(rejected, csvimport.Rejection{
+				Line:   rows[i].Line,
+				Reason: fmt.Sprintf("already imported as transaction %d", added.ID),
 			})
 		}
+		slices.SortFunc(rejected, func(a, b csvimport.Rejection) int { return a.Line - b.Line })
 		if rejected == nil {
 			rejected = []csvimport.Rejection{}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"imported": len(rows), "rejected": rejected})
+		writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "rejected": rejected})
 	}
 }
 

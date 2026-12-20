@@ -13,6 +13,7 @@ import (
 )
 
 type Row struct {
+	Line        int
 	Date        string
 	Amount      money.Amount
 	Description string
@@ -72,6 +73,7 @@ func Parse(text string) ([]Row, []Rejection) {
 			rejected = append(rejected, Rejection{n, err.Error()})
 			continue
 		}
+		row.Line = n
 		rows = append(rows, row)
 	}
 	return rows, rejected

@@ -160,3 +160,32 @@ func TestListTransactionsRejectsBadDates(t *testing.T) {
 		}
 	}
 }
+
+func TestImportingTheSameFileTwice(t *testing.T) {
+	h := newMux(store.New())
+	file := `{"csv":"date,amount,description\n2026-10-01,-0.10,coffee\n2026-10-01,-0.20,tea\n2026-13-45,xx,broken"}`
+	post(t, h, "/transactions/import", file)
+	rec := post(t, h, "/transactions/import", file)
+	want := `{"imported":0,"rejected":[` +
+		`{"line":2,"reason":"already imported as transaction 1"},` +
+		`{"line":3,"reason":"already imported as transaction 2"},` +
+		`{"line":4,"reason":"date \"2026-13-45\" is not a real date (use YYYY-MM-DD)"}]}`
+	if strings.TrimSpace(rec.Body.String()) != want {
+		t.Errorf("second import:\ngot  %s\nwant %s", rec.Body, want)
+	}
+	if body := get(t, h, "/reports/monthly?month=2026-10").Body.String(); !strings.Contains(body, `"total_out":"-0.30"`) {
+		t.Errorf("the second import changed the total: %s", body)
+	}
+}
+
+func TestOverlappingExports(t *testing.T) {
+	h := newMux(store.New())
+	post(t, h, "/transactions/import", `{"csv":"2026-10-30,-5.00,bread\n2026-10-31,-3.00,coffee"}`)
+	rec := post(t, h, "/transactions/import", `{"csv":"2026-10-31,-3.00,coffee\n2026-10-31,-3.00,coffee\n2026-11-01,-9.00,lunch"}`)
+	if !strings.Contains(rec.Body.String(), `"imported":2`) {
+		t.Errorf("want the second coffee and the lunch imported: %s", rec.Body)
+	}
+	if n := len(ids(t, get(t, h, "/transactions"))); n != 4 {
+		t.Errorf("%d transactions; want 4", n)
+	}
+}
